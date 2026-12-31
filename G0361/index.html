@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dance Escape — G0361</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="game-shell">
+    <header class="hud">
+      <div class="hud-item">
+        <span class="label">DOOR</span>
+        <span id="door-value" class="value">1</span>
+      </div>
+      <div class="hud-item">
+        <span class="label">SCORE</span>
+        <span id="score-value" class="value">0</span>
+      </div>
+      <div class="hud-item">
+        <span class="label">COMBO</span>
+        <span id="combo-value" class="value">0</span>
+      </div>
+    </header>
+
+    <div class="stage-wrap">
+      <canvas id="game-canvas" width="720" height="480" aria-label="Dance Escape game canvas"></canvas>
+
+      <div id="overlay" class="overlay">
+        <h1 class="title">DANCE ESCAPE</h1>
+        <p class="subtitle">Match the movement sequence with Arrow keys or WASD to unlock each door.</p>
+        <button id="start-btn" class="start-btn" type="button">START</button>
+      </div>
+    </div>
+
+    <footer class="controls-hint">
+      <span>Controls:</span>
+      <kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd>
+      <span>or</span>
+      <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>
+    </footer>
+  </main>
+
+  <script src="game.js"></script>
+</body>
+</html>
