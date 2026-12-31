@@ -52,6 +52,7 @@
     beatPulse: 0,
     expectedSequence: [],
     playerAttempt: [],
+    pendingActions: [],
     stepIndex: 0,
     heldKeys: new Set(),
     doorOpenProgress: 0,
@@ -292,7 +293,8 @@
   }
 
   function dispatchAction(dir) {
-    handleMove(dir);
+    if (!state.running || state.doorOpening) return;
+    state.pendingActions.push(dir);
   }
 
   function startGame() {
@@ -307,6 +309,7 @@
     state.beatPulse = 0;
     state.expectedSequence = generateSequence(1);
     state.playerAttempt = [];
+    state.pendingActions = [];
     createInteractiveObjects(state.expectedSequence);
     resetInteractiveObjects();
     state.stepIndex = 0;
@@ -326,6 +329,7 @@
     state.bpm = Math.min(108 + (state.door - 1) * 4, 152);
     state.expectedSequence = generateSequence(state.door);
     state.playerAttempt = [];
+    state.pendingActions = [];
     createInteractiveObjects(state.expectedSequence);
     resetInteractiveObjects();
     state.stepIndex = 0;
@@ -335,16 +339,18 @@
     updateHud();
   }
 
-  function handleMove(dir) {
+  function processActionInUpdate(dir) {
     if (!state.running || state.doorOpening) return;
 
     state.dancerPose = dir;
     state.poseTimer = 0.22;
 
-    const attemptIndex = state.playerAttempt.length;
-    state.playerAttempt.push(dir);
-    const expected = state.expectedSequence[attemptIndex];
-    if (dir === expected) {
+    // Compare input strictly against its required position in expectedSequence
+    const requiredIndex = state.playerAttempt.length;
+    const requiredDir = state.expectedSequence[requiredIndex];
+
+    if (dir === requiredDir) {
+      state.playerAttempt.push(dir);
       const beatInterval = 60 / state.bpm;
       const beatPhase = state.beatTimer / beatInterval;
       const onBeat = beatPhase < 0.22 || beatPhase > 0.78;
@@ -368,13 +374,15 @@
       syncInteractiveStates();
       updateHud();
     } else {
+      // Single wrong entry resets only the player attempt (tutorial: no timer, no penalty death)
       state.combo = 0;
       state.playerAttempt = [];
+      state.pendingActions = [];
       state.stepIndex = 0;
       state.shakeTime = 0.25;
       resetInteractiveObjects();
       playTone(150, 0.2, "sawtooth", 0.07);
-      showFeedback("MISS!", "#ff4f7a");
+      showFeedback("WRONG ENTRY!", "#ff4f7a");
       updateHud();
     }
   }
@@ -402,6 +410,12 @@
   retryBtn.addEventListener("click", startGame);
 
   function update(dt) {
+    // Process queued level-1 movement inputs inside the existing update loop
+    while (state.pendingActions.length > 0 && state.running && !state.doorOpening) {
+      const nextDir = state.pendingActions.shift();
+      processActionInUpdate(nextDir);
+    }
+
     const beatInterval = 60 / state.bpm;
     state.beatTimer += dt;
     if (state.beatTimer >= beatInterval) {
