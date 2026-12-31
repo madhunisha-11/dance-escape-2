@@ -54,6 +54,9 @@
     stepIndex: 0,
     doorOpenProgress: 0,
     doorOpening: false,
+    doorObject: null,
+    lockNodes: [],
+    sequencePads: [],
     shakeTime: 0,
     feedback: "",
     feedbackColor: "#38f2ff",
@@ -131,6 +134,19 @@
     state.pointer.y = pos.y;
     state.pointer.inside = true;
     updatePointerReadout();
+
+    if (!state.running || state.doorOpening) return;
+    for (const pad of state.sequencePads) {
+      if (
+        pos.x >= pad.x &&
+        pos.x <= pad.x + pad.w &&
+        pos.y >= pad.y &&
+        pos.y <= pad.y + pad.h
+      ) {
+        handleMove(pad.dir);
+        break;
+      }
+    }
   });
 
   function generateSequence(doorNumber) {
@@ -154,6 +170,121 @@
     state.feedbackAlpha = 1;
   }
 
+  function createInteractiveObjects(seq) {
+    const doorW = 280;
+    const doorH = 160;
+    const doorX = (LOGICAL_W - doorW) / 2;
+    const doorY = 36;
+
+    const doorObject = {
+      id: "exit-door",
+      shape: "rect",
+      x: doorX,
+      y: doorY,
+      w: doorW,
+      h: doorH,
+      state: "idle",
+      openProgress: 0,
+      resetValue: { x: doorX, y: doorY, w: doorW, h: doorH, state: "idle", openProgress: 0 },
+    };
+
+    const count = seq.length;
+    const nodeGap = 14;
+    const nodeR = 10;
+    const totalNodeW = count * (nodeR * 2) + (count - 1) * nodeGap;
+    const nodeStartX = LOGICAL_W / 2 - totalNodeW / 2 + nodeR;
+    const nodeY = doorY + doorH + 24;
+
+    const lockNodes = seq.map((dir, index) => {
+      const x = nodeStartX + index * (nodeR * 2 + nodeGap);
+      const initialState = index === 0 ? "selected" : "idle";
+      return {
+        id: `lock-${index}`,
+        index,
+        dir,
+        shape: "circle",
+        x,
+        y: nodeY,
+        r: nodeR,
+        state: initialState,
+        resetValue: { x, y: nodeY, r: nodeR, state: initialState },
+      };
+    });
+
+    const tile = 58;
+    const gap = 14;
+    const totalW = count * tile + (count - 1) * gap;
+    const startX = (LOGICAL_W - totalW) / 2;
+    const padY = LOGICAL_H - 96;
+
+    const sequencePads = seq.map((dir, index) => {
+      const x = startX + index * (tile + gap);
+      const initialState = index === 0 ? "selected" : "idle";
+      return {
+        id: `pad-${index}`,
+        index,
+        dir,
+        shape: "rect",
+        x,
+        y: padY,
+        w: tile,
+        h: tile,
+        state: initialState,
+        resetValue: { x, y: padY, w: tile, h: tile, state: initialState },
+      };
+    });
+
+    state.doorObject = doorObject;
+    state.lockNodes = lockNodes;
+    state.sequencePads = sequencePads;
+  }
+
+  function syncInteractiveStates() {
+    if (!state.doorObject) return;
+    if (state.doorOpening || state.stepIndex >= state.sequence.length) {
+      state.doorObject.state = "completed";
+    } else if (state.stepIndex > 0) {
+      state.doorObject.state = "selected";
+    } else {
+      state.doorObject.state = "idle";
+    }
+    state.doorObject.openProgress = state.doorOpenProgress;
+
+    for (let i = 0; i < state.lockNodes.length; i++) {
+      const node = state.lockNodes[i];
+      if (state.doorOpening || i < state.stepIndex) {
+        node.state = "completed";
+      } else if (i === state.stepIndex) {
+        node.state = "selected";
+      } else {
+        node.state = "idle";
+      }
+    }
+
+    for (let i = 0; i < state.sequencePads.length; i++) {
+      const pad = state.sequencePads[i];
+      if (state.doorOpening || i < state.stepIndex) {
+        pad.state = "completed";
+      } else if (i === state.stepIndex) {
+        pad.state = "selected";
+      } else {
+        pad.state = "idle";
+      }
+    }
+  }
+
+  function resetInteractiveObjects() {
+    if (state.doorObject) {
+      Object.assign(state.doorObject, state.doorObject.resetValue);
+    }
+    for (const node of state.lockNodes) {
+      Object.assign(node, node.resetValue);
+    }
+    for (const pad of state.sequencePads) {
+      Object.assign(pad, pad.resetValue);
+    }
+  }
+
   function startGame() {
     ensureAudio();
     state.running = true;
@@ -164,6 +295,8 @@
     state.beatTimer = 0;
     state.beatPulse = 0;
     state.sequence = generateSequence(1);
+    createInteractiveObjects(state.sequence);
+    resetInteractiveObjects();
     state.stepIndex = 0;
     state.doorOpenProgress = 0;
     state.doorOpening = false;
@@ -180,6 +313,8 @@
     state.door += 1;
     state.bpm = Math.min(108 + (state.door - 1) * 4, 152);
     state.sequence = generateSequence(state.door);
+    createInteractiveObjects(state.sequence);
+    resetInteractiveObjects();
     state.stepIndex = 0;
     state.doorOpening = false;
     state.doorOpenProgress = 0;
@@ -215,11 +350,13 @@
         playTone(880, 0.28, "sine", 0.09);
         showFeedback("UNLOCKED!", "#38f2ff");
       }
+      syncInteractiveStates();
       updateHud();
     } else {
       state.combo = 0;
       state.stepIndex = 0;
       state.shakeTime = 0.25;
+      resetInteractiveObjects();
       playTone(150, 0.2, "sawtooth", 0.07);
       showFeedback("MISS!", "#ff4f7a");
       updateHud();
@@ -431,19 +568,28 @@
   }
 
   function drawDoor() {
-    const doorW = 280;
-    const doorH = 160;
-    const doorX = (LOGICAL_W - doorW) / 2;
-    const doorY = 36;
+    const door = state.doorObject;
+    if (!door) return;
+    const { x: doorX, y: doorY, w: doorW, h: doorH } = door;
 
     // Exit glow behind door
-    ctx.fillStyle = state.doorOpening ? "rgba(56, 242, 255, 0.35)" : "rgba(46, 37, 84, 0.35)";
+    ctx.fillStyle =
+      door.state === "completed"
+        ? "rgba(56, 242, 255, 0.35)"
+        : door.state === "selected"
+        ? "rgba(255, 209, 102, 0.14)"
+        : "rgba(46, 37, 84, 0.35)";
     ctx.fillRect(doorX, doorY, doorW, doorH);
 
     // Sliding door panels
     const slide = (doorW / 2) * state.doorOpenProgress;
-    ctx.fillStyle = "#1c1636";
-    ctx.strokeStyle = state.doorOpening ? "#38f2ff" : "#5e4ea8";
+    ctx.fillStyle = door.state === "selected" ? "#241b45" : "#1c1636";
+    ctx.strokeStyle =
+      door.state === "completed"
+        ? "#38f2ff"
+        : door.state === "selected"
+        ? "#ffd166"
+        : "#5e4ea8";
     ctx.lineWidth = 3;
 
     ctx.fillRect(doorX - slide, doorY, doorW / 2, doorH);
@@ -452,26 +598,32 @@
     ctx.strokeRect(doorX + doorW / 2 + slide, doorY, doorW / 2, doorH);
 
     // Door frame
-    ctx.strokeStyle = "#38f2ff";
+    ctx.strokeStyle =
+      door.state === "completed"
+        ? "#38f2ff"
+        : door.state === "selected"
+        ? "#ffd166"
+        : "#4d7c9b";
     ctx.lineWidth = 4;
     ctx.strokeRect(doorX - 4, doorY - 4, doorW + 8, doorH + 8);
 
-    // Lock nodes
-    const count = state.sequence.length || 4;
-    const gap = 14;
-    const nodeR = 10;
-    const totalW = count * (nodeR * 2) + (count - 1) * gap;
-    const startX = LOGICAL_W / 2 - totalW / 2 + nodeR;
-    const nodeY = doorY + doorH + 24;
-
-    for (let i = 0; i < count; i++) {
-      const unlocked = i < state.stepIndex || state.doorOpening;
+    // Lock nodes (idle / selected / completed)
+    for (const node of state.lockNodes) {
       ctx.beginPath();
-      ctx.arc(startX + i * (nodeR * 2 + gap), nodeY, nodeR, 0, Math.PI * 2);
-      ctx.fillStyle = unlocked ? "#38f2ff" : "#1c1636";
+      const pulseR = node.state === "selected" ? node.r + state.beatPulse * 2.5 : node.r;
+      ctx.arc(node.x, node.y, pulseR, 0, Math.PI * 2);
+      if (node.state === "completed") {
+        ctx.fillStyle = "#38f2ff";
+        ctx.strokeStyle = "#ffffff";
+      } else if (node.state === "selected") {
+        ctx.fillStyle = "#2b2048";
+        ctx.strokeStyle = "#ffd166";
+      } else {
+        ctx.fillStyle = "#16112a";
+        ctx.strokeStyle = "#5e4ea8";
+      }
       ctx.fill();
-      ctx.strokeStyle = unlocked ? "#ffffff" : "#5e4ea8";
-      ctx.lineWidth = 2;
+      ctx.lineWidth = node.state === "selected" ? 3 : 2;
       ctx.stroke();
     }
   }
@@ -532,47 +684,50 @@
   }
 
   function drawSequence() {
-    const seq = state.sequence;
-    if (!seq.length) return;
-
-    const tile = 58;
-    const gap = 14;
-    const totalW = seq.length * tile + (seq.length - 1) * gap;
-    const startX = (LOGICAL_W - totalW) / 2;
-    const y = LOGICAL_H - 96;
+    const pads = state.sequencePads;
+    if (!pads.length) return;
 
     ctx.font = "bold 30px 'Segoe UI', system-ui, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
 
-    for (let i = 0; i < seq.length; i++) {
-      const dir = seq[i];
-      const x = startX + i * (tile + gap);
-      const done = i < state.stepIndex || state.doorOpening;
-      const active = i === state.stepIndex && !state.doorOpening;
+    for (let i = 0; i < pads.length; i++) {
+      const pad = pads[i];
+      const { dir, x, w: tile, h } = pad;
+      const isSelected = pad.state === "selected";
+      const isCompleted = pad.state === "completed";
+      const y = isSelected ? pad.y - 3 : pad.y;
 
-      ctx.fillStyle = done
-        ? "rgba(56, 242, 255, 0.22)"
-        : active
-        ? "rgba(255, 255, 255, 0.14)"
+      ctx.fillStyle = isCompleted
+        ? "rgba(56, 242, 255, 0.24)"
+        : isSelected
+        ? "rgba(255, 255, 255, 0.16)"
         : "rgba(22, 18, 41, 0.85)";
-      ctx.strokeStyle = active
+      ctx.strokeStyle = isSelected
         ? DIR_COLORS[dir]
-        : done
+        : isCompleted
         ? "#38f2ff"
         : "#3b306b";
-      ctx.lineWidth = active ? 3.5 : 2;
+      ctx.lineWidth = isSelected ? 3.5 : 2;
 
       ctx.beginPath();
-      ctx.roundRect(x, y, tile, tile, 10);
+      ctx.roundRect(x, y, tile, h, 10);
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = done ? "#38f2ff" : active ? DIR_COLORS[dir] : "#9e96c7";
-      ctx.fillText(ARROWS[dir], x + tile / 2, y + tile / 2 + 1);
+      ctx.fillStyle = isCompleted ? "#38f2ff" : isSelected ? DIR_COLORS[dir] : "#9e96c7";
+      ctx.fillText(ARROWS[dir], x + tile / 2, y + h / 2 + 1);
+
+      // Completed corner indicator dot
+      if (isCompleted) {
+        ctx.fillStyle = "#38f2ff";
+        ctx.beginPath();
+        ctx.arc(x + tile - 10, y + 10, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
 
       // Short first-interaction hint (removed automatically after first success)
-      if (!state.firstSuccessDone && active && i === 0 && !state.doorOpening) {
+      if (!state.firstSuccessDone && isSelected && i === 0 && !state.doorOpening) {
         const bob = Math.sin(performance.now() * 0.006) * 4;
         ctx.save();
         ctx.font = "800 13px 'Segoe UI', system-ui, sans-serif";
@@ -659,6 +814,8 @@
 
   // Initial sequence preview and single animation loop
   state.sequence = generateSequence(1);
+  createInteractiveObjects(state.sequence);
+  resetInteractiveObjects();
   updateHud();
   updatePointerReadout();
   state.rafId = window.requestAnimationFrame(loop);
