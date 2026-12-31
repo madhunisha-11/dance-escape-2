@@ -1,13 +1,22 @@
 (() => {
   "use strict";
 
+  const LOGICAL_W = 960;
+  const LOGICAL_H = 540;
+
   const canvas = document.getElementById("game-canvas");
   const ctx = canvas.getContext("2d");
   const startBtn = document.getElementById("start-btn");
+  const retryBtn = document.getElementById("retry-btn");
   const overlay = document.getElementById("overlay");
   const doorEl = document.getElementById("door-value");
   const scoreEl = document.getElementById("score-value");
   const comboEl = document.getElementById("combo-value");
+  const pointerEl = document.getElementById("pointer-readout");
+
+  // Keep logical canvas resolution fixed at 960 x 540
+  canvas.width = LOGICAL_W;
+  canvas.height = LOGICAL_H;
 
   const DIRS = ["up", "down", "left", "right"];
   const ARROWS = {
@@ -51,6 +60,7 @@
     feedbackAlpha: 0,
     dancerPose: "idle",
     poseTimer: 0,
+    pointer: { x: 0, y: 0, inside: false },
     lastTime: 0,
     rafId: null,
   };
@@ -81,6 +91,46 @@
     osc.start(now);
     osc.stop(now + duration);
   }
+
+  function getPointerPos(event) {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = rect.width > 0 ? LOGICAL_W / rect.width : 1;
+    const scaleY = rect.height > 0 ? LOGICAL_H / rect.height : 1;
+    return {
+      x: Math.max(0, Math.min(LOGICAL_W, (event.clientX - rect.left) * scaleX)),
+      y: Math.max(0, Math.min(LOGICAL_H, (event.clientY - rect.top) * scaleY)),
+    };
+  }
+
+  function updatePointerReadout() {
+    if (!pointerEl) return;
+    if (!state.pointer.inside) {
+      pointerEl.textContent = "PTR: --, --";
+      return;
+    }
+    pointerEl.textContent = `PTR: ${Math.round(state.pointer.x)}, ${Math.round(state.pointer.y)}`;
+  }
+
+  canvas.addEventListener("pointermove", (event) => {
+    const pos = getPointerPos(event);
+    state.pointer.x = pos.x;
+    state.pointer.y = pos.y;
+    state.pointer.inside = true;
+    updatePointerReadout();
+  });
+
+  canvas.addEventListener("pointerleave", () => {
+    state.pointer.inside = false;
+    updatePointerReadout();
+  });
+
+  canvas.addEventListener("pointerdown", (event) => {
+    const pos = getPointerPos(event);
+    state.pointer.x = pos.x;
+    state.pointer.y = pos.y;
+    state.pointer.inside = true;
+    updatePointerReadout();
+  });
 
   function generateSequence(doorNumber) {
     const length = Math.min(4 + Math.floor((doorNumber - 1) / 2), 8);
@@ -181,6 +231,7 @@
   });
 
   startBtn.addEventListener("click", startGame);
+  retryBtn.addEventListener("click", startGame);
 
   function update(dt) {
     const beatInterval = 60 / state.bpm;
@@ -212,41 +263,77 @@
     }
   }
 
-  function drawBackground(w, h) {
+  function drawBackground() {
     ctx.fillStyle = "#090714";
-    ctx.fillRect(0, 0, w, h);
+    ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
 
     // Pulsing floor grid
-    const gridAlpha = 0.12 + state.beatPulse * 0.12;
+    const gridAlpha = 0.1 + state.beatPulse * 0.1;
     ctx.strokeStyle = `rgba(56, 242, 255, ${gridAlpha.toFixed(3)})`;
     ctx.lineWidth = 1;
-    const cell = 48;
-    for (let x = 0; x <= w; x += cell) {
+    const cell = 60;
+    for (let x = 0; x <= LOGICAL_W; x += cell) {
       ctx.beginPath();
       ctx.moveTo(x, 0);
-      ctx.lineTo(x, h);
+      ctx.lineTo(x, LOGICAL_H);
       ctx.stroke();
     }
-    for (let y = 0; y <= h; y += cell) {
+    for (let y = 0; y <= LOGICAL_H; y += cell) {
       ctx.beginPath();
       ctx.moveTo(0, y);
-      ctx.lineTo(w, y);
+      ctx.lineTo(LOGICAL_W, y);
       ctx.stroke();
     }
 
     // Center spotlight
-    const grad = ctx.createRadialGradient(w / 2, h * 0.62, 18, w / 2, h * 0.62, 220);
+    const grad = ctx.createRadialGradient(
+      LOGICAL_W / 2,
+      LOGICAL_H * 0.62,
+      24,
+      LOGICAL_W / 2,
+      LOGICAL_H * 0.62,
+      280
+    );
     grad.addColorStop(0, `rgba(255, 79, 216, ${0.18 + state.beatPulse * 0.1})`);
     grad.addColorStop(1, "rgba(9, 7, 20, 0)");
     ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, w, h);
+    ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
   }
 
-  function drawDoor(w) {
-    const doorW = 240;
-    const doorH = 148;
-    const doorX = (w - doorW) / 2;
-    const doorY = 34;
+  function drawCornerMarkers() {
+    const pad = 12;
+    const len = 18;
+    ctx.save();
+    ctx.strokeStyle = "rgba(56, 242, 255, 0.55)";
+    ctx.lineWidth = 2;
+
+    // Top-left
+    ctx.beginPath();
+    ctx.moveTo(pad, pad + len);
+    ctx.lineTo(pad, pad);
+    ctx.lineTo(pad + len, pad);
+    // Top-right
+    ctx.moveTo(LOGICAL_W - pad - len, pad);
+    ctx.lineTo(LOGICAL_W - pad, pad);
+    ctx.lineTo(LOGICAL_W - pad, pad + len);
+    // Bottom-left
+    ctx.moveTo(pad, LOGICAL_H - pad - len);
+    ctx.lineTo(pad, LOGICAL_H - pad);
+    ctx.lineTo(pad + len, LOGICAL_H - pad);
+    // Bottom-right
+    ctx.moveTo(LOGICAL_W - pad - len, LOGICAL_H - pad);
+    ctx.lineTo(LOGICAL_W - pad, LOGICAL_H - pad);
+    ctx.lineTo(LOGICAL_W - pad, LOGICAL_H - pad - len);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  function drawDoor() {
+    const doorW = 280;
+    const doorH = 160;
+    const doorX = (LOGICAL_W - doorW) / 2;
+    const doorY = 36;
 
     // Exit glow behind door
     ctx.fillStyle = state.doorOpening ? "rgba(56, 242, 255, 0.35)" : "rgba(46, 37, 84, 0.35)";
@@ -258,10 +345,8 @@
     ctx.strokeStyle = state.doorOpening ? "#38f2ff" : "#5e4ea8";
     ctx.lineWidth = 3;
 
-    // Left panel
     ctx.fillRect(doorX - slide, doorY, doorW / 2, doorH);
     ctx.strokeRect(doorX - slide, doorY, doorW / 2, doorH);
-    // Right panel
     ctx.fillRect(doorX + doorW / 2 + slide, doorY, doorW / 2, doorH);
     ctx.strokeRect(doorX + doorW / 2 + slide, doorY, doorW / 2, doorH);
 
@@ -272,11 +357,11 @@
 
     // Lock nodes
     const count = state.sequence.length || 4;
-    const gap = 12;
-    const nodeR = 9;
+    const gap = 14;
+    const nodeR = 10;
     const totalW = count * (nodeR * 2) + (count - 1) * gap;
-    const startX = w / 2 - totalW / 2 + nodeR;
-    const nodeY = doorY + doorH + 22;
+    const startX = LOGICAL_W / 2 - totalW / 2 + nodeR;
+    const nodeY = doorY + doorH + 24;
 
     for (let i = 0; i < count; i++) {
       const unlocked = i < state.stepIndex || state.doorOpening;
@@ -290,19 +375,19 @@
     }
   }
 
-  function drawDancer(w, h) {
-    const cx = w / 2;
-    const cy = h * 0.62;
+  function drawDancer() {
+    const cx = LOGICAL_W / 2;
+    const cy = LOGICAL_H * 0.62;
     let dx = 0;
     let dy = -state.beatPulse * 6;
-    if (state.dancerPose === "left") dx = -22;
-    if (state.dancerPose === "right") dx = 22;
-    if (state.dancerPose === "up") dy -= 18;
-    if (state.dancerPose === "down") dy += 16;
+    if (state.dancerPose === "left") dx = -28;
+    if (state.dancerPose === "right") dx = 28;
+    if (state.dancerPose === "up") dy -= 20;
+    if (state.dancerPose === "down") dy += 18;
 
     // Beat ring on floor
     ctx.beginPath();
-    ctx.ellipse(cx, cy + 44, 48 + state.beatPulse * 14, 14 + state.beatPulse * 4, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx, cy + 48, 56 + state.beatPulse * 16, 16 + state.beatPulse * 4, 0, 0, Math.PI * 2);
     ctx.strokeStyle = `rgba(56, 242, 255, ${0.45 + state.beatPulse * 0.45})`;
     ctx.lineWidth = 3;
     ctx.stroke();
@@ -314,13 +399,13 @@
     // Body
     ctx.fillStyle = state.dancerPose === "idle" ? "#ff4fd8" : DIR_COLORS[state.dancerPose];
     ctx.beginPath();
-    ctx.roundRect(-14, -12, 28, 36, 10);
+    ctx.roundRect(-15, -12, 30, 38, 10);
     ctx.fill();
 
     // Head
     ctx.fillStyle = "#f3f1ff";
     ctx.beginPath();
-    ctx.arc(0, -28, 13, 0, Math.PI * 2);
+    ctx.arc(0, -30, 14, 0, Math.PI * 2);
     ctx.fill();
 
     // Arms
@@ -328,34 +413,34 @@
     ctx.lineWidth = 6;
     ctx.lineCap = "round";
     ctx.beginPath();
-    ctx.moveTo(-14, -4);
-    ctx.lineTo(state.dancerPose === "left" ? -34 : -26, state.dancerPose === "up" ? -28 : 10);
-    ctx.moveTo(14, -4);
-    ctx.lineTo(state.dancerPose === "right" ? 34 : 26, state.dancerPose === "up" ? -28 : 10);
+    ctx.moveTo(-15, -4);
+    ctx.lineTo(state.dancerPose === "left" ? -38 : -28, state.dancerPose === "up" ? -30 : 12);
+    ctx.moveTo(15, -4);
+    ctx.lineTo(state.dancerPose === "right" ? 38 : 28, state.dancerPose === "up" ? -30 : 12);
     ctx.stroke();
 
     // Legs
     ctx.beginPath();
-    ctx.moveTo(-7, 24);
-    ctx.lineTo(-14, 44);
-    ctx.moveTo(7, 24);
-    ctx.lineTo(14, 44);
+    ctx.moveTo(-8, 26);
+    ctx.lineTo(-16, 48);
+    ctx.moveTo(8, 26);
+    ctx.lineTo(16, 48);
     ctx.stroke();
 
     ctx.restore();
   }
 
-  function drawSequence(w, h) {
+  function drawSequence() {
     const seq = state.sequence;
     if (!seq.length) return;
 
-    const tile = 54;
-    const gap = 12;
+    const tile = 58;
+    const gap = 14;
     const totalW = seq.length * tile + (seq.length - 1) * gap;
-    const startX = (w - totalW) / 2;
-    const y = h - 86;
+    const startX = (LOGICAL_W - totalW) / 2;
+    const y = LOGICAL_H - 96;
 
-    ctx.font = "bold 28px 'Segoe UI', system-ui, sans-serif";
+    ctx.font = "bold 30px 'Segoe UI', system-ui, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
 
@@ -389,39 +474,55 @@
     // Beat bar under sequence
     const beatInterval = 60 / state.bpm;
     const progress = state.beatTimer / beatInterval;
-    const barW = 220;
-    const barX = (w - barW) / 2;
-    const barY = h - 18;
+    const barW = 280;
+    const barX = (LOGICAL_W - barW) / 2;
+    const barY = LOGICAL_H - 22;
     ctx.fillStyle = "rgba(46, 37, 84, 0.8)";
     ctx.fillRect(barX, barY, barW, 6);
     ctx.fillStyle = "#38f2ff";
     ctx.fillRect(barX, barY, barW * progress, 6);
   }
 
-  function drawFeedback(w, h) {
+  function drawFeedback() {
     if (state.feedbackAlpha <= 0 || !state.feedback) return;
     ctx.save();
     ctx.globalAlpha = state.feedbackAlpha;
-    ctx.font = "800 24px 'Segoe UI', system-ui, sans-serif";
+    ctx.font = "800 26px 'Segoe UI', system-ui, sans-serif";
     ctx.textAlign = "center";
     ctx.fillStyle = state.feedbackColor;
-    ctx.fillText(state.feedback, w / 2, h * 0.44 - (1 - state.feedbackAlpha) * 18);
+    ctx.fillText(state.feedback, LOGICAL_W / 2, LOGICAL_H * 0.45 - (1 - state.feedbackAlpha) * 18);
+    ctx.restore();
+  }
+
+  function drawPointerReticle() {
+    if (!state.pointer.inside) return;
+    const { x, y } = state.pointer;
+    ctx.save();
+    ctx.strokeStyle = "rgba(255, 209, 102, 0.85)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(x, y, 7, 0, Math.PI * 2);
+    ctx.moveTo(x - 12, y);
+    ctx.lineTo(x + 12, y);
+    ctx.moveTo(x, y - 12);
+    ctx.lineTo(x, y + 12);
+    ctx.stroke();
     ctx.restore();
   }
 
   function render() {
-    const w = canvas.width;
-    const h = canvas.height;
     ctx.save();
     if (state.shakeTime > 0) {
       const mag = 6 * (state.shakeTime / 0.25);
       ctx.translate((Math.random() - 0.5) * mag * 2, (Math.random() - 0.5) * mag * 2);
     }
-    drawBackground(w, h);
-    drawDoor(w);
-    drawDancer(w, h);
-    drawSequence(w, h);
-    drawFeedback(w, h);
+    drawBackground();
+    drawCornerMarkers();
+    drawDoor();
+    drawDancer();
+    drawSequence();
+    drawFeedback();
+    drawPointerReticle();
     ctx.restore();
   }
 
@@ -438,5 +539,6 @@
   // Initial sequence preview and single animation loop
   state.sequence = generateSequence(1);
   updateHud();
+  updatePointerReadout();
   state.rafId = window.requestAnimationFrame(loop);
 })();
