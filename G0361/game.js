@@ -131,6 +131,15 @@
     updatePointerReadout();
   });
 
+  function isPointInPad(px, py, pad) {
+    return (
+      px >= pad.x &&
+      px <= pad.x + pad.w &&
+      py >= pad.y &&
+      py <= pad.y + pad.h
+    );
+  }
+
   canvas.addEventListener("pointerdown", (event) => {
     const pos = getPointerPos(event);
     state.pointer.x = pos.x;
@@ -140,12 +149,7 @@
 
     if (!state.running || state.doorOpening) return;
     for (const pad of state.sequencePads) {
-      if (
-        pos.x >= pad.x &&
-        pos.x <= pad.x + pad.w &&
-        pos.y >= pad.y &&
-        pos.y <= pad.y + pad.h
-      ) {
+      if (pad.state !== "completed" && isPointInPad(pos.x, pos.y, pad)) {
         dispatchAction(pad.dir);
         break;
       }
@@ -347,7 +351,10 @@
 
     // Compare input strictly against its required position in expectedSequence
     const requiredIndex = state.playerAttempt.length;
+    if (requiredIndex >= state.expectedSequence.length) return; // Prevent double credit
     const requiredDir = state.expectedSequence[requiredIndex];
+    const activePad = state.sequencePads[requiredIndex];
+    if (activePad && activePad.state === "completed") return; // Already credited
 
     if (dir === requiredDir) {
       state.playerAttempt.push(dir);
