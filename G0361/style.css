@@ -201,6 +201,46 @@ body {
   transform: translateY(0);
 }
 
+.overlay-stats {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.92rem;
+  color: var(--gold);
+  background: rgba(12, 10, 24, 0.8);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 16px;
+}
+
+.overlay-actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.next-btn {
+  appearance: none;
+  cursor: pointer;
+  border: 2px solid var(--accent);
+  background: rgba(56, 242, 255, 0.14);
+  color: var(--text);
+  padding: 12px 28px;
+  border-radius: 999px;
+  font-size: 0.98rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  transition: transform 0.12s ease, background 0.15s ease;
+}
+
+.next-btn:hover {
+  background: rgba(56, 242, 255, 0.28);
+  transform: translateY(-2px);
+}
+
+.hidden {
+  display: none !important;
+}
+
 .instructions-bar {
   flex: 0 0 auto;
   display: flex;

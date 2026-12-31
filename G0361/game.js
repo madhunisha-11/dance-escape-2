@@ -7,8 +7,12 @@
   const canvas = document.getElementById("game-canvas");
   const ctx = canvas.getContext("2d");
   const startBtn = document.getElementById("start-btn");
+  const nextDoorBtn = document.getElementById("next-door-btn");
   const retryBtn = document.getElementById("retry-btn");
   const overlay = document.getElementById("overlay");
+  const overlayTitle = document.getElementById("overlay-title");
+  const overlaySubtitle = document.getElementById("overlay-subtitle");
+  const overlayStats = document.getElementById("overlay-stats");
   const doorEl = document.getElementById("door-value");
   const stepsEl = document.getElementById("steps-value");
   const scoreEl = document.getElementById("score-value");
@@ -331,13 +335,34 @@
     state.dancerPose = "idle";
     state.poseTimer = 0;
     state.firstSuccessDone = false;
+    state.levelWon = false;
+    overlayTitle.textContent = "DANCE ESCAPE";
+    overlaySubtitle.textContent = "Perform the movement sequence to unlock each door and escape on the beat.";
+    overlayStats.classList.add("hidden");
+    nextDoorBtn.classList.add("hidden");
+    startBtn.textContent = "START";
     showFeedback("TRAINING — NO TIMER", "#38f2ff");
     updateHud();
     overlay.classList.add("hidden");
   }
 
+  function showWinOverlay() {
+    state.running = false;
+    state.levelWon = true;
+    state.hudFrozen = true;
+    overlayTitle.textContent = `DOOR ${state.door} UNLOCKED!`;
+    overlaySubtitle.textContent = `Success: all ${state.expectedSequence.length} movement steps matched in sequence.`;
+    overlayStats.textContent = `SCORE ${state.score}  •  TIME ${state.elapsedTime.toFixed(1)}s  •  STEPS ${state.stepIndex}/${state.expectedSequence.length}  •  COMBO ${state.combo}`;
+    overlayStats.classList.remove("hidden");
+    startBtn.textContent = "RETRY";
+    nextDoorBtn.classList.remove("hidden");
+    overlay.classList.remove("hidden");
+  }
+
   function nextDoor() {
     state.door += 1;
+    state.running = true;
+    state.levelWon = false;
     state.elapsedTime = 0;
     state.hudFrozen = false;
     state.bpm = Math.min(108 + (state.door - 1) * 4, 152);
@@ -349,6 +374,7 @@
     state.stepIndex = 0;
     state.doorOpening = false;
     state.doorOpenProgress = 0;
+    overlay.classList.add("hidden");
     showFeedback(`DOOR ${state.door}`, "#ffd166");
     updateHud();
   }
@@ -411,6 +437,11 @@
   }
 
   window.addEventListener("keydown", (event) => {
+    if (event.code === "KeyR" && !event.repeat) {
+      event.preventDefault();
+      startGame();
+      return;
+    }
     const dir = KEY_MAP[event.code];
     if (!dir) return;
     event.preventDefault();
@@ -430,6 +461,7 @@
   });
 
   startBtn.addEventListener("click", startGame);
+  nextDoorBtn.addEventListener("click", nextDoor);
   retryBtn.addEventListener("click", startGame);
 
   function update(dt) {
@@ -468,7 +500,8 @@
     if (state.doorOpening) {
       state.doorOpenProgress = Math.min(1, state.doorOpenProgress + dt * 1.15);
       if (state.doorOpenProgress >= 1) {
-        nextDoor();
+        state.doorOpening = false;
+        showWinOverlay();
       }
     }
   }

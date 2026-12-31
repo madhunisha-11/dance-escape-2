@@ -41,9 +41,13 @@
         <canvas id="game-canvas" width="960" height="540" aria-label="Dance Escape game canvas"></canvas>
 
         <div id="overlay" class="overlay">
-          <h1 class="title">DANCE ESCAPE</h1>
-          <p class="subtitle">Perform the movement sequence to unlock each door and escape on the beat.</p>
-          <button id="start-btn" class="start-btn" type="button">START</button>
+          <h1 id="overlay-title" class="title">DANCE ESCAPE</h1>
+          <p id="overlay-subtitle" class="subtitle">Perform the movement sequence to unlock each door and escape on the beat.</p>
+          <p id="overlay-stats" class="overlay-stats hidden"></p>
+          <div class="overlay-actions">
+            <button id="start-btn" class="start-btn" type="button">START</button>
+            <button id="next-door-btn" class="next-btn hidden" type="button">NEXT DOOR</button>
+          </div>
         </div>
       </div>
     </section>
