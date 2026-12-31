@@ -10,7 +10,9 @@
   const retryBtn = document.getElementById("retry-btn");
   const overlay = document.getElementById("overlay");
   const doorEl = document.getElementById("door-value");
+  const stepsEl = document.getElementById("steps-value");
   const scoreEl = document.getElementById("score-value");
+  const timeEl = document.getElementById("time-value");
   const comboEl = document.getElementById("combo-value");
   const pointerEl = document.getElementById("pointer-readout");
 
@@ -47,6 +49,8 @@
     door: 1,
     score: 0,
     combo: 0,
+    elapsedTime: 0,
+    hudFrozen: false,
     bpm: 108,
     beatTimer: 0,
     beatPulse: 0,
@@ -167,7 +171,9 @@
 
   function updateHud() {
     doorEl.textContent = String(state.door);
+    stepsEl.textContent = `${state.stepIndex}/${state.expectedSequence.length || 4}`;
     scoreEl.textContent = String(state.score);
+    timeEl.textContent = `${state.elapsedTime.toFixed(1)}s`;
     comboEl.textContent = String(state.combo);
   }
 
@@ -308,6 +314,8 @@
     state.door = 1;
     state.score = 0;
     state.combo = 0;
+    state.elapsedTime = 0;
+    state.hudFrozen = false;
     state.bpm = 108;
     state.beatTimer = 0;
     state.beatPulse = 0;
@@ -330,6 +338,8 @@
 
   function nextDoor() {
     state.door += 1;
+    state.elapsedTime = 0;
+    state.hudFrozen = false;
     state.bpm = Math.min(108 + (state.door - 1) * 4, 152);
     state.expectedSequence = generateSequence(state.door);
     state.playerAttempt = [];
@@ -358,7 +368,12 @@
 
     if (dir === requiredDir) {
       state.playerAttempt.push(dir);
-      const beatInterval = 60 / state.bpm;
+      if (state.running && !state.doorOpening && !state.hudFrozen) {
+      state.elapsedTime += dt;
+      timeEl.textContent = `${state.elapsedTime.toFixed(1)}s`;
+    }
+
+    const beatInterval = 60 / state.bpm;
       const beatPhase = state.beatTimer / beatInterval;
       const onBeat = beatPhase < 0.22 || beatPhase > 0.78;
       state.combo += 1;
@@ -373,6 +388,7 @@
 
       if (state.stepIndex >= state.expectedSequence.length) {
         state.doorOpening = true;
+        state.hudFrozen = true;
         state.score += 250;
         playTone(660, 0.2, "triangle", 0.1);
         playTone(880, 0.28, "sine", 0.09);
@@ -421,6 +437,11 @@
     while (state.pendingActions.length > 0 && state.running && !state.doorOpening) {
       const nextDir = state.pendingActions.shift();
       processActionInUpdate(nextDir);
+    }
+
+    if (state.running && !state.doorOpening && !state.hudFrozen) {
+      state.elapsedTime += dt;
+      timeEl.textContent = `${state.elapsedTime.toFixed(1)}s`;
     }
 
     const beatInterval = 60 / state.bpm;
@@ -794,6 +815,11 @@
     }
 
     // Beat bar under sequence
+    if (state.running && !state.doorOpening && !state.hudFrozen) {
+      state.elapsedTime += dt;
+      timeEl.textContent = `${state.elapsedTime.toFixed(1)}s`;
+    }
+
     const beatInterval = 60 / state.bpm;
     const progress = state.beatTimer / beatInterval;
     const barW = 280;
