@@ -50,8 +50,10 @@
     bpm: 108,
     beatTimer: 0,
     beatPulse: 0,
-    sequence: [],
+    expectedSequence: [],
+    playerAttempt: [],
     stepIndex: 0,
+    heldKeys: new Set(),
     doorOpenProgress: 0,
     doorOpening: false,
     doorObject: null,
@@ -143,7 +145,7 @@
         pos.y >= pad.y &&
         pos.y <= pad.y + pad.h
       ) {
-        handleMove(pad.dir);
+        dispatchAction(pad.dir);
         break;
       }
     }
@@ -241,7 +243,7 @@
 
   function syncInteractiveStates() {
     if (!state.doorObject) return;
-    if (state.doorOpening || state.stepIndex >= state.sequence.length) {
+    if (state.doorOpening || state.stepIndex >= state.expectedSequence.length) {
       state.doorObject.state = "completed";
     } else if (state.stepIndex > 0) {
       state.doorObject.state = "selected";
@@ -285,8 +287,17 @@
     }
   }
 
+  function clearHeldInput() {
+    state.heldKeys.clear();
+  }
+
+  function dispatchAction(dir) {
+    handleMove(dir);
+  }
+
   function startGame() {
     ensureAudio();
+    clearHeldInput();
     state.running = true;
     state.door = 1;
     state.score = 0;
@@ -294,8 +305,9 @@
     state.bpm = 108;
     state.beatTimer = 0;
     state.beatPulse = 0;
-    state.sequence = generateSequence(1);
-    createInteractiveObjects(state.sequence);
+    state.expectedSequence = generateSequence(1);
+    state.playerAttempt = [];
+    createInteractiveObjects(state.expectedSequence);
     resetInteractiveObjects();
     state.stepIndex = 0;
     state.doorOpenProgress = 0;
@@ -312,8 +324,9 @@
   function nextDoor() {
     state.door += 1;
     state.bpm = Math.min(108 + (state.door - 1) * 4, 152);
-    state.sequence = generateSequence(state.door);
-    createInteractiveObjects(state.sequence);
+    state.expectedSequence = generateSequence(state.door);
+    state.playerAttempt = [];
+    createInteractiveObjects(state.expectedSequence);
     resetInteractiveObjects();
     state.stepIndex = 0;
     state.doorOpening = false;
@@ -328,7 +341,9 @@
     state.dancerPose = dir;
     state.poseTimer = 0.22;
 
-    const expected = state.sequence[state.stepIndex];
+    const attemptIndex = state.playerAttempt.length;
+    state.playerAttempt.push(dir);
+    const expected = state.expectedSequence[attemptIndex];
     if (dir === expected) {
       const beatInterval = 60 / state.bpm;
       const beatPhase = state.beatTimer / beatInterval;
@@ -336,14 +351,14 @@
       state.combo += 1;
       const points = (onBeat ? 150 : 100) + state.combo * 10;
       state.score += points;
-      state.stepIndex += 1;
+      state.stepIndex = state.playerAttempt.length;
       if (!state.firstSuccessDone) {
         state.firstSuccessDone = true;
       }
       playTone(onBeat ? 520 + state.stepIndex * 60 : 400 + state.stepIndex * 45, 0.14, "triangle", 0.09);
       showFeedback(onBeat ? "ON BEAT!" : "GOOD", onBeat ? "#ffd166" : "#7dff8b");
 
-      if (state.stepIndex >= state.sequence.length) {
+      if (state.stepIndex >= state.expectedSequence.length) {
         state.doorOpening = true;
         state.score += 250;
         playTone(660, 0.2, "triangle", 0.1);
@@ -354,6 +369,7 @@
       updateHud();
     } else {
       state.combo = 0;
+      state.playerAttempt = [];
       state.stepIndex = 0;
       state.shakeTime = 0.25;
       resetInteractiveObjects();
@@ -367,9 +383,19 @@
     const dir = KEY_MAP[event.code];
     if (!dir) return;
     event.preventDefault();
-    if (!event.repeat) {
-      handleMove(dir);
+    if (!state.heldKeys.has(event.code) && !event.repeat) {
+      state.heldKeys.add(event.code);
+      dispatchAction(dir);
     }
+  });
+
+  window.addEventListener("keyup", (event) => {
+    state.heldKeys.delete(event.code);
+  });
+
+  window.addEventListener("blur", clearHeldInput);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) clearHeldInput();
   });
 
   startBtn.addEventListener("click", startGame);
@@ -813,8 +839,9 @@
   }
 
   // Initial sequence preview and single animation loop
-  state.sequence = generateSequence(1);
-  createInteractiveObjects(state.sequence);
+  state.expectedSequence = generateSequence(1);
+  state.playerAttempt = [];
+  createInteractiveObjects(state.expectedSequence);
   resetInteractiveObjects();
   updateHud();
   updatePointerReadout();
