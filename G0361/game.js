@@ -60,6 +60,7 @@
     feedbackAlpha: 0,
     dancerPose: "idle",
     poseTimer: 0,
+    firstSuccessDone: false,
     pointer: { x: 0, y: 0, inside: false },
     lastTime: 0,
     rafId: null,
@@ -169,7 +170,8 @@
     state.shakeTime = 0;
     state.dancerPose = "idle";
     state.poseTimer = 0;
-    showFeedback("DOOR 1", "#38f2ff");
+    state.firstSuccessDone = false;
+    showFeedback("TRAINING — NO TIMER", "#38f2ff");
     updateHud();
     overlay.classList.add("hidden");
   }
@@ -200,6 +202,9 @@
       const points = (onBeat ? 150 : 100) + state.combo * 10;
       state.score += points;
       state.stepIndex += 1;
+      if (!state.firstSuccessDone) {
+        state.firstSuccessDone = true;
+      }
       playTone(onBeat ? 520 + state.stepIndex * 60 : 400 + state.stepIndex * 45, 0.14, "triangle", 0.09);
       showFeedback(onBeat ? "ON BEAT!" : "GOOD", onBeat ? "#ffd166" : "#7dff8b");
 
@@ -264,40 +269,136 @@
   }
 
   function drawBackground() {
-    ctx.fillStyle = "#090714";
-    ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+    // Low-contrast studio wall backdrop
+    const wallGrad = ctx.createLinearGradient(0, 0, 0, 260);
+    wallGrad.addColorStop(0, "#0b091a");
+    wallGrad.addColorStop(1, "#16122e");
+    ctx.fillStyle = wallGrad;
+    ctx.fillRect(0, 0, LOGICAL_W, 260);
 
-    // Pulsing floor grid
-    const gridAlpha = 0.1 + state.beatPulse * 0.1;
-    ctx.strokeStyle = `rgba(56, 242, 255, ${gridAlpha.toFixed(3)})`;
+    // Subtle acoustic wall panels
+    ctx.fillStyle = "rgba(255, 255, 255, 0.025)";
+    ctx.strokeStyle = "rgba(120, 108, 175, 0.14)";
     ctx.lineWidth = 1;
-    const cell = 60;
-    for (let x = 0; x <= LOGICAL_W; x += cell) {
+    for (let x = 28; x < LOGICAL_W - 28; x += 92) {
+      if (x > 290 && x < 640) continue; // Keep clear behind door
+      ctx.fillRect(x, 42, 68, 168);
+      ctx.strokeRect(x, 42, 68, 168);
+    }
+
+    // Distant ceiling light truss
+    ctx.strokeStyle = "rgba(110, 98, 160, 0.25)";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(0, 20);
+    ctx.lineTo(LOGICAL_W, 20);
+    ctx.stroke();
+
+    // Subtle speaker stacks (background silhouette)
+    ctx.fillStyle = "#120f26";
+    ctx.strokeStyle = "rgba(110, 98, 160, 0.2)";
+    ctx.lineWidth = 2;
+    [48, LOGICAL_W - 118].forEach((sx) => {
+      ctx.fillRect(sx, 118, 70, 142);
+      ctx.strokeRect(sx, 118, 70, 142);
       ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, LOGICAL_H);
+      ctx.arc(sx + 35, 162, 18 + state.beatPulse * 1.5, 0, Math.PI * 2);
+      ctx.arc(sx + 35, 214, 22 + state.beatPulse * 2, 0, Math.PI * 2);
+      ctx.stroke();
+    });
+
+    // Low-contrast dance floor perspective
+    const floorGrad = ctx.createLinearGradient(0, 240, 0, LOGICAL_H);
+    floorGrad.addColorStop(0, "#110d24");
+    floorGrad.addColorStop(1, "#090714");
+    ctx.fillStyle = floorGrad;
+    ctx.fillRect(0, 240, LOGICAL_W, LOGICAL_H - 240);
+
+    // Subtle perspective grid on floor
+    const gridAlpha = 0.08 + state.beatPulse * 0.06;
+    ctx.strokeStyle = `rgba(90, 120, 190, ${gridAlpha.toFixed(3)})`;
+    ctx.lineWidth = 1;
+    const vanishX = LOGICAL_W / 2;
+    const vanishY = 120;
+    for (let i = -8; i <= 8; i++) {
+      ctx.beginPath();
+      ctx.moveTo(vanishX + i * 52, 240);
+      ctx.lineTo(vanishX + i * 115, LOGICAL_H);
       ctx.stroke();
     }
-    for (let y = 0; y <= LOGICAL_H; y += cell) {
+    for (let y = 264; y < LOGICAL_H; y += 44) {
       ctx.beginPath();
       ctx.moveTo(0, y);
       ctx.lineTo(LOGICAL_W, y);
       ctx.stroke();
     }
 
-    // Center spotlight
+    // Soft center spotlight pool (separates usable dancer area)
     const grad = ctx.createRadialGradient(
       LOGICAL_W / 2,
       LOGICAL_H * 0.62,
-      24,
+      20,
       LOGICAL_W / 2,
       LOGICAL_H * 0.62,
-      280
+      250
     );
-    grad.addColorStop(0, `rgba(255, 79, 216, ${0.18 + state.beatPulse * 0.1})`);
+    grad.addColorStop(0, `rgba(255, 79, 216, ${0.16 + state.beatPulse * 0.08})`);
+    grad.addColorStop(0.6, "rgba(56, 242, 255, 0.05)");
     grad.addColorStop(1, "rgba(9, 7, 20, 0)");
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+    // Training room badge (no time pressure)
+    if (state.door === 1) {
+      ctx.save();
+      ctx.font = "700 12px 'Segoe UI', system-ui, sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillStyle = "rgba(158, 150, 199, 0.85)";
+      ctx.fillText("TRAINING ROOM  •  NO TIME PRESSURE", 38, 36);
+      ctx.restore();
+    }
+  }
+
+  function drawInactiveHazards() {
+    // Future laser hazards kept clearly powered OFF during training
+    ctx.save();
+    const y = 322;
+
+    // Dashed unpowered beam rail
+    ctx.setLineDash([8, 10]);
+    ctx.strokeStyle = "rgba(120, 82, 130, 0.25)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(76, y);
+    ctx.lineTo(310, y);
+    ctx.moveTo(650, y);
+    ctx.lineTo(LOGICAL_W - 76, y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Emitter housings
+    [52, LOGICAL_W - 76].forEach((ex) => {
+      ctx.fillStyle = "#18132d";
+      ctx.strokeStyle = "#3f3264";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(ex, y - 16, 24, 32, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      // Dim standby lens
+      ctx.fillStyle = "#3a2a4d";
+      ctx.beginPath();
+      ctx.arc(ex + 12, y, 5, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    ctx.font = "700 10px 'Segoe UI', system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillStyle = "rgba(158, 150, 199, 0.45)";
+    ctx.fillText("OFF", 64, y + 28);
+    ctx.fillText("OFF", LOGICAL_W - 64, y + 28);
+    ctx.restore();
   }
 
   function drawCornerMarkers() {
@@ -469,6 +570,25 @@
 
       ctx.fillStyle = done ? "#38f2ff" : active ? DIR_COLORS[dir] : "#9e96c7";
       ctx.fillText(ARROWS[dir], x + tile / 2, y + tile / 2 + 1);
+
+      // Short first-interaction hint (removed automatically after first success)
+      if (!state.firstSuccessDone && active && i === 0 && !state.doorOpening) {
+        const bob = Math.sin(performance.now() * 0.006) * 4;
+        ctx.save();
+        ctx.font = "800 13px 'Segoe UI', system-ui, sans-serif";
+        const hintText = `PRESS ${ARROWS[dir]}`;
+        const pillW = 86;
+        const pillH = 24;
+        const px = x + tile / 2 - pillW / 2;
+        const py = y - 34 + bob;
+        ctx.fillStyle = "#ffd166";
+        ctx.beginPath();
+        ctx.roundRect(px, py, pillW, pillH, 12);
+        ctx.fill();
+        ctx.fillStyle = "#090714";
+        ctx.fillText(hintText, x + tile / 2, py + pillH / 2 + 1);
+        ctx.restore();
+      }
     }
 
     // Beat bar under sequence
@@ -517,6 +637,7 @@
       ctx.translate((Math.random() - 0.5) * mag * 2, (Math.random() - 0.5) * mag * 2);
     }
     drawBackground();
+    drawInactiveHazards();
     drawCornerMarkers();
     drawDoor();
     drawDancer();
