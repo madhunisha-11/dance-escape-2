@@ -100,6 +100,11 @@
     beatTimer: 0,
     beatPulse: 0,
     blockerPhase: 0,
+    level2Constraint: {
+      active: false,
+      timeLimit: null,
+      blockerDangerZone: false,
+    },
     expectedSequence: [],
     playerAttempt: [],
     pendingActions: [],
@@ -375,6 +380,11 @@
     state.beatTimer = 0;
     state.beatPulse = 0;
     state.blockerPhase = 0;
+    state.level2Constraint = {
+      active: config.blockersEnabled,
+      timeLimit: config.timeLimit,
+      blockerDangerZone: false,
+    };
     state.expectedSequence = generateSequence(config);
     state.playerAttempt = [];
     state.pendingActions = [];
@@ -403,6 +413,19 @@
   function startGame() {
     ensureAudio();
     loadLevel(1, true);
+  }
+
+  function showFailOverlay(reason) {
+    state.running = false;
+    state.levelWon = false;
+    state.hudFrozen = true;
+    overlayTitle.textContent = "LOCKED OUT!";
+    overlaySubtitle.textContent = reason;
+    overlayStats.textContent = `LEVEL ${state.door}  •  SCORE ${state.score}  •  STEPS ${state.stepIndex}/${state.expectedSequence.length}  •  COMBO ${state.combo}`;
+    overlayStats.classList.remove("hidden");
+    startBtn.textContent = "RETRY";
+    nextDoorBtn.classList.add("hidden");
+    overlay.classList.remove("hidden");
   }
 
   function showWinOverlay() {
@@ -438,6 +461,16 @@
     const requiredDir = state.expectedSequence[requiredIndex];
     const activePad = state.sequencePads[requiredIndex];
     if (activePad && activePad.state === "completed") return; // Already credited
+
+    // Level 2+ only rule: moving blockers block moves while inside the danger zone
+    if (state.level2Constraint.active && state.level2Constraint.blockerDangerZone) {
+      state.combo = 0;
+      state.shakeTime = 0.2;
+      playTone(130, 0.16, "sawtooth", 0.08);
+      showFeedback("BLOCKED! WAIT FOR GAP", "#ff4f7a");
+      updateHud();
+      return;
+    }
 
     if (dir === requiredDir) {
       state.playerAttempt.push(dir);
@@ -524,6 +557,19 @@
       }
       if (state.levelConfig.blockersEnabled) {
         state.blockerPhase += dt * (state.levelConfig.blockerSpeed / 100);
+        const offset = (Math.sin(state.blockerPhase) * 0.5 + 0.5) * 160;
+        const leftRightEdge = 96 + offset + 50;
+        state.level2Constraint.blockerDangerZone = leftRightEdge >= 285;
+      } else {
+        state.level2Constraint.blockerDangerZone = false;
+      }
+      if (
+        state.level2Constraint.active &&
+        state.level2Constraint.timeLimit !== null &&
+        state.elapsedTime >= state.level2Constraint.timeLimit
+      ) {
+        showFailOverlay("Time expired before the door sequence was completed.");
+        return;
       }
     }
 
@@ -668,15 +714,22 @@
       const offset = (Math.sin(state.blockerPhase) * 0.5 + 0.5) * 160;
       const leftX = 96 + offset;
       const rightX = LOGICAL_W - 146 - offset;
+      const danger = state.level2Constraint.blockerDangerZone;
       [leftX, rightX].forEach((bx) => {
-        ctx.fillStyle = "#ff4f7a";
-        ctx.strokeStyle = "#ffd166";
-        ctx.lineWidth = 2;
+        ctx.fillStyle = danger ? "#ff2255" : "#ff4f7a";
+        ctx.strokeStyle = danger ? "#ffffff" : "#ffd166";
+        ctx.lineWidth = danger ? 3 : 2;
         ctx.beginPath();
         ctx.roundRect(bx, y - 14, 50, 28, 7);
         ctx.fill();
         ctx.stroke();
       });
+      if (danger) {
+        ctx.font = "800 12px 'Segoe UI', system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#ff4f7a";
+        ctx.fillText("BLOCKER CLOSE — WAIT!", LOGICAL_W / 2, y - 24);
+      }
     }
 
     // Emitter housings
@@ -923,6 +976,19 @@
       }
       if (state.levelConfig.blockersEnabled) {
         state.blockerPhase += dt * (state.levelConfig.blockerSpeed / 100);
+        const offset = (Math.sin(state.blockerPhase) * 0.5 + 0.5) * 160;
+        const leftRightEdge = 96 + offset + 50;
+        state.level2Constraint.blockerDangerZone = leftRightEdge >= 285;
+      } else {
+        state.level2Constraint.blockerDangerZone = false;
+      }
+      if (
+        state.level2Constraint.active &&
+        state.level2Constraint.timeLimit !== null &&
+        state.elapsedTime >= state.level2Constraint.timeLimit
+      ) {
+        showFailOverlay("Time expired before the door sequence was completed.");
+        return;
       }
     }
 
