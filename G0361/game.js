@@ -104,6 +104,8 @@
       active: false,
       timeLimit: null,
       blockerDangerZone: false,
+      blockerState: "open",
+      blockerProgress: 0,
     },
     expectedSequence: [],
     playerAttempt: [],
@@ -384,6 +386,8 @@
       active: config.blockersEnabled,
       timeLimit: config.timeLimit,
       blockerDangerZone: false,
+      blockerState: "open",
+      blockerProgress: 0,
     };
     state.expectedSequence = generateSequence(config);
     state.playerAttempt = [];
@@ -556,11 +560,26 @@
         timeEl.textContent = `${state.elapsedTime.toFixed(1)}s`;
       }
       if (state.levelConfig.blockersEnabled) {
-        state.blockerPhase += dt * (state.levelConfig.blockerSpeed / 100);
-        const offset = (Math.sin(state.blockerPhase) * 0.5 + 0.5) * 160;
-        const leftRightEdge = 96 + offset + 50;
-        state.level2Constraint.blockerDangerZone = leftRightEdge >= 285;
+        const cycleDuration = 3.2; // 1.4s open gap, 0.7s telegraph, 1.1s sweep
+        state.blockerPhase = (state.blockerPhase + dt) % cycleDuration;
+        const t = state.blockerPhase;
+        if (t < 1.4) {
+          state.level2Constraint.blockerState = "open";
+          state.level2Constraint.blockerProgress = 0;
+          state.level2Constraint.blockerDangerZone = false;
+        } else if (t < 2.1) {
+          state.level2Constraint.blockerState = "telegraph";
+          state.level2Constraint.blockerProgress = 0;
+          state.level2Constraint.blockerDangerZone = false;
+        } else {
+          state.level2Constraint.blockerState = "sweep";
+          const sweepNorm = (t - 2.1) / 1.1;
+          state.level2Constraint.blockerProgress = Math.sin(sweepNorm * Math.PI);
+          state.level2Constraint.blockerDangerZone = true;
+        }
       } else {
+        state.level2Constraint.blockerState = "open";
+        state.level2Constraint.blockerProgress = 0;
         state.level2Constraint.blockerDangerZone = false;
       }
       if (
@@ -709,14 +728,26 @@
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Moving blockers (Level 2+ only)
+    // Moving blockers (Level 2+ only): Open Gap -> Telegraph Lane -> Sweep
     if (active) {
-      const offset = (Math.sin(state.blockerPhase) * 0.5 + 0.5) * 160;
+      const bState = state.level2Constraint.blockerState;
+      const bProg = state.level2Constraint.blockerProgress;
+      const offset = bProg * 160;
       const leftX = 96 + offset;
       const rightX = LOGICAL_W - 146 - offset;
       const danger = state.level2Constraint.blockerDangerZone;
+
+      // Mark the blocker's lane clearly before it moves (telegraph) and during sweep
+      if (bState === "telegraph" || bState === "sweep") {
+        ctx.fillStyle = bState === "telegraph"
+          ? "rgba(255, 209, 102, 0.2)"
+          : "rgba(255, 79, 122, 0.22)";
+        ctx.fillRect(76, y - 10, 234, 20);
+        ctx.fillRect(650, y - 10, LOGICAL_W - 726, 20);
+      }
+
       [leftX, rightX].forEach((bx) => {
-        ctx.fillStyle = danger ? "#ff2255" : "#ff4f7a";
+        ctx.fillStyle = danger ? "#ff2255" : bState === "telegraph" ? "#ffd166" : "#ff4f7a";
         ctx.strokeStyle = danger ? "#ffffff" : "#ffd166";
         ctx.lineWidth = danger ? 3 : 2;
         ctx.beginPath();
@@ -724,11 +755,18 @@
         ctx.fill();
         ctx.stroke();
       });
-      if (danger) {
-        ctx.font = "800 12px 'Segoe UI', system-ui, sans-serif";
-        ctx.textAlign = "center";
+
+      ctx.font = "800 12px 'Segoe UI', system-ui, sans-serif";
+      ctx.textAlign = "center";
+      if (bState === "open") {
+        ctx.fillStyle = "#7dff8b";
+        ctx.fillText("GAP OPEN — MOVE!", LOGICAL_W / 2, y - 24);
+      } else if (bState === "telegraph") {
+        ctx.fillStyle = "#ffd166";
+        ctx.fillText("LANE MARKED — GET READY", LOGICAL_W / 2, y - 24);
+      } else {
         ctx.fillStyle = "#ff4f7a";
-        ctx.fillText("BLOCKER CLOSE — WAIT!", LOGICAL_W / 2, y - 24);
+        ctx.fillText("BLOCKED — WAIT!", LOGICAL_W / 2, y - 24);
       }
     }
 
@@ -975,11 +1013,26 @@
         timeEl.textContent = `${state.elapsedTime.toFixed(1)}s`;
       }
       if (state.levelConfig.blockersEnabled) {
-        state.blockerPhase += dt * (state.levelConfig.blockerSpeed / 100);
-        const offset = (Math.sin(state.blockerPhase) * 0.5 + 0.5) * 160;
-        const leftRightEdge = 96 + offset + 50;
-        state.level2Constraint.blockerDangerZone = leftRightEdge >= 285;
+        const cycleDuration = 3.2; // 1.4s open gap, 0.7s telegraph, 1.1s sweep
+        state.blockerPhase = (state.blockerPhase + dt) % cycleDuration;
+        const t = state.blockerPhase;
+        if (t < 1.4) {
+          state.level2Constraint.blockerState = "open";
+          state.level2Constraint.blockerProgress = 0;
+          state.level2Constraint.blockerDangerZone = false;
+        } else if (t < 2.1) {
+          state.level2Constraint.blockerState = "telegraph";
+          state.level2Constraint.blockerProgress = 0;
+          state.level2Constraint.blockerDangerZone = false;
+        } else {
+          state.level2Constraint.blockerState = "sweep";
+          const sweepNorm = (t - 2.1) / 1.1;
+          state.level2Constraint.blockerProgress = Math.sin(sweepNorm * Math.PI);
+          state.level2Constraint.blockerDangerZone = true;
+        }
       } else {
+        state.level2Constraint.blockerState = "open";
+        state.level2Constraint.blockerProgress = 0;
         state.level2Constraint.blockerDangerZone = false;
       }
       if (
