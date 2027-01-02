@@ -48,9 +48,50 @@
     KeyD: "right",
   };
 
+  const LEVEL_CONFIGS = {
+    1: {
+      id: 1,
+      label: "TRAINING ROOM  •  NO TIME PRESSURE",
+      bpm: 108,
+      sequenceLength: 4,
+      timeLimit: null,
+      onBeatWindow: 0.22,
+      blockersEnabled: false,
+      blockerSpeed: 0,
+      accentColor: "#38f2ff",
+    },
+    2: {
+      id: 2,
+      label: "LEVEL 2  •  MOVING BLOCKERS & TIGHT TIMING",
+      bpm: 132,
+      sequenceLength: 6,
+      timeLimit: 22,
+      onBeatWindow: 0.14,
+      blockersEnabled: true,
+      blockerSpeed: 135,
+      accentColor: "#ff4fd8",
+    },
+  };
+
+  function getLevelConfig(levelNumber) {
+    if (LEVEL_CONFIGS[levelNumber]) return LEVEL_CONFIGS[levelNumber];
+    return {
+      id: levelNumber,
+      label: `LEVEL ${levelNumber}  •  MOVING BLOCKERS & TIGHT TIMING`,
+      bpm: Math.min(132 + (levelNumber - 2) * 6, 160),
+      sequenceLength: Math.min(6 + Math.floor((levelNumber - 2) / 2), 8),
+      timeLimit: Math.max(14, 22 - (levelNumber - 2) * 2),
+      onBeatWindow: 0.14,
+      blockersEnabled: true,
+      blockerSpeed: 135 + (levelNumber - 2) * 25,
+      accentColor: "#ff4fd8",
+    };
+  }
+
   const state = {
     running: false,
     door: 1,
+    levelConfig: LEVEL_CONFIGS[1],
     score: 0,
     combo: 0,
     elapsedTime: 0,
@@ -58,6 +99,7 @@
     bpm: 108,
     beatTimer: 0,
     beatPulse: 0,
+    blockerPhase: 0,
     expectedSequence: [],
     playerAttempt: [],
     pendingActions: [],
@@ -164,8 +206,8 @@
     }
   });
 
-  function generateSequence(doorNumber) {
-    const length = Math.min(4 + Math.floor((doorNumber - 1) / 2), 8);
+  function generateSequence(levelConfig) {
+    const length = levelConfig.sequenceLength;
     const seq = [];
     for (let i = 0; i < length; i++) {
       seq.push(DIRS[Math.floor(Math.random() * DIRS.length)]);
@@ -175,9 +217,14 @@
 
   function updateHud() {
     doorEl.textContent = String(state.door);
-    stepsEl.textContent = `${state.stepIndex}/${state.expectedSequence.length || 4}`;
+    stepsEl.textContent = `${state.stepIndex}/${state.expectedSequence.length || state.levelConfig.sequenceLength}`;
     scoreEl.textContent = String(state.score);
-    timeEl.textContent = `${state.elapsedTime.toFixed(1)}s`;
+    if (state.levelConfig.timeLimit !== null) {
+      const remaining = Math.max(0, state.levelConfig.timeLimit - state.elapsedTime);
+      timeEl.textContent = `${remaining.toFixed(1)}s`;
+    } else {
+      timeEl.textContent = `${state.elapsedTime.toFixed(1)}s`;
+    }
     comboEl.textContent = String(state.combo);
   }
 
@@ -311,19 +358,24 @@
     state.pendingActions.push(dir);
   }
 
-  function startGame() {
-    ensureAudio();
+  function loadLevel(levelNumber, resetScore) {
     clearHeldInput();
+    const config = getLevelConfig(levelNumber);
     state.running = true;
-    state.door = 1;
-    state.score = 0;
+    state.levelWon = false;
+    state.door = levelNumber;
+    state.levelConfig = config;
+    if (resetScore) {
+      state.score = 0;
+    }
     state.combo = 0;
     state.elapsedTime = 0;
     state.hudFrozen = false;
-    state.bpm = 108;
+    state.bpm = config.bpm;
     state.beatTimer = 0;
     state.beatPulse = 0;
-    state.expectedSequence = generateSequence(1);
+    state.blockerPhase = 0;
+    state.expectedSequence = generateSequence(config);
     state.playerAttempt = [];
     state.pendingActions = [];
     createInteractiveObjects(state.expectedSequence);
@@ -334,16 +386,23 @@
     state.shakeTime = 0;
     state.dancerPose = "idle";
     state.poseTimer = 0;
-    state.firstSuccessDone = false;
-    state.levelWon = false;
+    state.feedbackAlpha = 0;
+    if (levelNumber === 1) {
+      state.firstSuccessDone = false;
+    }
     overlayTitle.textContent = "DANCE ESCAPE";
     overlaySubtitle.textContent = "Perform the movement sequence to unlock each door and escape on the beat.";
     overlayStats.classList.add("hidden");
     nextDoorBtn.classList.add("hidden");
     startBtn.textContent = "START";
-    showFeedback("TRAINING — NO TIMER", "#38f2ff");
-    updateHud();
     overlay.classList.add("hidden");
+    showFeedback(levelNumber === 1 ? "TRAINING — NO TIMER" : `LEVEL ${levelNumber}`, config.accentColor);
+    updateHud();
+  }
+
+  function startGame() {
+    ensureAudio();
+    loadLevel(1, true);
   }
 
   function showWinOverlay() {
@@ -352,7 +411,10 @@
     state.hudFrozen = true;
     overlayTitle.textContent = `DOOR ${state.door} UNLOCKED!`;
     overlaySubtitle.textContent = `Success: all ${state.expectedSequence.length} movement steps matched in sequence.`;
-    overlayStats.textContent = `SCORE ${state.score}  •  TIME ${state.elapsedTime.toFixed(1)}s  •  STEPS ${state.stepIndex}/${state.expectedSequence.length}  •  COMBO ${state.combo}`;
+    const timeLabel = state.levelConfig.timeLimit !== null
+      ? `LEFT ${Math.max(0, state.levelConfig.timeLimit - state.elapsedTime).toFixed(1)}s`
+      : `TIME ${state.elapsedTime.toFixed(1)}s`;
+    overlayStats.textContent = `SCORE ${state.score}  •  ${timeLabel}  •  STEPS ${state.stepIndex}/${state.expectedSequence.length}  •  COMBO ${state.combo}`;
     overlayStats.classList.remove("hidden");
     startBtn.textContent = "RETRY";
     nextDoorBtn.classList.remove("hidden");
@@ -360,23 +422,8 @@
   }
 
   function nextDoor() {
-    state.door += 1;
-    state.running = true;
-    state.levelWon = false;
-    state.elapsedTime = 0;
-    state.hudFrozen = false;
-    state.bpm = Math.min(108 + (state.door - 1) * 4, 152);
-    state.expectedSequence = generateSequence(state.door);
-    state.playerAttempt = [];
-    state.pendingActions = [];
-    createInteractiveObjects(state.expectedSequence);
-    resetInteractiveObjects();
-    state.stepIndex = 0;
-    state.doorOpening = false;
-    state.doorOpenProgress = 0;
-    overlay.classList.add("hidden");
-    showFeedback(`DOOR ${state.door}`, "#ffd166");
-    updateHud();
+    ensureAudio();
+    loadLevel(state.door + 1, false);
   }
 
   function processActionInUpdate(dir) {
@@ -394,14 +441,10 @@
 
     if (dir === requiredDir) {
       state.playerAttempt.push(dir);
-      if (state.running && !state.doorOpening && !state.hudFrozen) {
-      state.elapsedTime += dt;
-      timeEl.textContent = `${state.elapsedTime.toFixed(1)}s`;
-    }
-
-    const beatInterval = 60 / state.bpm;
+      const beatInterval = 60 / state.bpm;
       const beatPhase = state.beatTimer / beatInterval;
-      const onBeat = beatPhase < 0.22 || beatPhase > 0.78;
+      const win = state.levelConfig.onBeatWindow;
+      const onBeat = beatPhase < win || beatPhase > 1 - win;
       state.combo += 1;
       const points = (onBeat ? 150 : 100) + state.combo * 10;
       state.score += points;
@@ -473,7 +516,15 @@
 
     if (state.running && !state.doorOpening && !state.hudFrozen) {
       state.elapsedTime += dt;
-      timeEl.textContent = `${state.elapsedTime.toFixed(1)}s`;
+      if (state.levelConfig.timeLimit !== null) {
+        const remaining = Math.max(0, state.levelConfig.timeLimit - state.elapsedTime);
+        timeEl.textContent = `${remaining.toFixed(1)}s`;
+      } else {
+        timeEl.textContent = `${state.elapsedTime.toFixed(1)}s`;
+      }
+      if (state.levelConfig.blockersEnabled) {
+        state.blockerPhase += dt * (state.levelConfig.blockerSpeed / 100);
+      }
     }
 
     const beatInterval = 60 / state.bpm;
@@ -586,26 +637,24 @@
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
 
-    // Training room badge (no time pressure)
-    if (state.door === 1) {
-      ctx.save();
-      ctx.font = "700 12px 'Segoe UI', system-ui, sans-serif";
-      ctx.textAlign = "left";
-      ctx.fillStyle = "rgba(158, 150, 199, 0.85)";
-      ctx.fillText("TRAINING ROOM  •  NO TIME PRESSURE", 38, 36);
-      ctx.restore();
-    }
+    // Level badge (Level 1 untimed training vs Level 2+ escalated)
+    ctx.save();
+    ctx.font = "700 12px 'Segoe UI', system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillStyle = state.levelConfig.blockersEnabled ? "rgba(255, 79, 216, 0.9)" : "rgba(158, 150, 199, 0.85)";
+    ctx.fillText(state.levelConfig.label, 38, 36);
+    ctx.restore();
   }
 
   function drawInactiveHazards() {
-    // Future laser hazards kept clearly powered OFF during training
     ctx.save();
     const y = 322;
+    const active = state.levelConfig.blockersEnabled;
 
-    // Dashed unpowered beam rail
+    // Beam rail
     ctx.setLineDash([8, 10]);
-    ctx.strokeStyle = "rgba(120, 82, 130, 0.25)";
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = active ? "rgba(255, 79, 216, 0.55)" : "rgba(120, 82, 130, 0.25)";
+    ctx.lineWidth = active ? 2.5 : 2;
     ctx.beginPath();
     ctx.moveTo(76, y);
     ctx.lineTo(310, y);
@@ -614,18 +663,34 @@
     ctx.stroke();
     ctx.setLineDash([]);
 
+    // Moving blockers (Level 2+ only)
+    if (active) {
+      const offset = (Math.sin(state.blockerPhase) * 0.5 + 0.5) * 160;
+      const leftX = 96 + offset;
+      const rightX = LOGICAL_W - 146 - offset;
+      [leftX, rightX].forEach((bx) => {
+        ctx.fillStyle = "#ff4f7a";
+        ctx.strokeStyle = "#ffd166";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(bx, y - 14, 50, 28, 7);
+        ctx.fill();
+        ctx.stroke();
+      });
+    }
+
     // Emitter housings
     [52, LOGICAL_W - 76].forEach((ex) => {
-      ctx.fillStyle = "#18132d";
-      ctx.strokeStyle = "#3f3264";
+      ctx.fillStyle = active ? "#2b1236" : "#18132d";
+      ctx.strokeStyle = active ? "#ff4fd8" : "#3f3264";
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.roundRect(ex, y - 16, 24, 32, 6);
       ctx.fill();
       ctx.stroke();
 
-      // Dim standby lens
-      ctx.fillStyle = "#3a2a4d";
+      // Standby or active lens
+      ctx.fillStyle = active ? "#ff4f7a" : "#3a2a4d";
       ctx.beginPath();
       ctx.arc(ex + 12, y, 5, 0, Math.PI * 2);
       ctx.fill();
@@ -633,9 +698,9 @@
 
     ctx.font = "700 10px 'Segoe UI', system-ui, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillStyle = "rgba(158, 150, 199, 0.45)";
-    ctx.fillText("OFF", 64, y + 28);
-    ctx.fillText("OFF", LOGICAL_W - 64, y + 28);
+    ctx.fillStyle = active ? "rgba(255, 79, 122, 0.9)" : "rgba(158, 150, 199, 0.45)";
+    ctx.fillText(active ? "LIVE" : "OFF", 64, y + 28);
+    ctx.fillText(active ? "LIVE" : "OFF", LOGICAL_W - 64, y + 28);
     ctx.restore();
   }
 
@@ -850,7 +915,15 @@
     // Beat bar under sequence
     if (state.running && !state.doorOpening && !state.hudFrozen) {
       state.elapsedTime += dt;
-      timeEl.textContent = `${state.elapsedTime.toFixed(1)}s`;
+      if (state.levelConfig.timeLimit !== null) {
+        const remaining = Math.max(0, state.levelConfig.timeLimit - state.elapsedTime);
+        timeEl.textContent = `${remaining.toFixed(1)}s`;
+      } else {
+        timeEl.textContent = `${state.elapsedTime.toFixed(1)}s`;
+      }
+      if (state.levelConfig.blockersEnabled) {
+        state.blockerPhase += dt * (state.levelConfig.blockerSpeed / 100);
+      }
     }
 
     const beatInterval = 60 / state.bpm;
@@ -919,7 +992,8 @@
   }
 
   // Initial sequence preview and single animation loop
-  state.expectedSequence = generateSequence(1);
+  state.levelConfig = LEVEL_CONFIGS[1];
+  state.expectedSequence = generateSequence(state.levelConfig);
   state.playerAttempt = [];
   createInteractiveObjects(state.expectedSequence);
   resetInteractiveObjects();
