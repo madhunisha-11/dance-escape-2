@@ -65,10 +65,13 @@
       label: "LEVEL 2  •  MOVING BLOCKERS & TIGHT TIMING",
       bpm: 132,
       sequenceLength: 6,
-      timeLimit: 22,
+      timeLimit: 20,
       onBeatWindow: 0.14,
       blockersEnabled: true,
       blockerSpeed: 135,
+      blockerCycleDuration: 3.2,
+      blockerOpenWindow: 1.6,
+      blockerTelegraphWindow: 0.6,
       accentColor: "#ff4fd8",
     },
   };
@@ -80,10 +83,13 @@
       label: `LEVEL ${levelNumber}  •  MOVING BLOCKERS & TIGHT TIMING`,
       bpm: Math.min(132 + (levelNumber - 2) * 6, 160),
       sequenceLength: Math.min(6 + Math.floor((levelNumber - 2) / 2), 8),
-      timeLimit: Math.max(14, 22 - (levelNumber - 2) * 2),
+      timeLimit: Math.max(14, 20 - (levelNumber - 2) * 2),
       onBeatWindow: 0.14,
       blockersEnabled: true,
       blockerSpeed: 135 + (levelNumber - 2) * 25,
+      blockerCycleDuration: Math.max(2.4, 3.2 - (levelNumber - 2) * 0.2),
+      blockerOpenWindow: Math.max(1.1, 1.6 - (levelNumber - 2) * 0.15),
+      blockerTelegraphWindow: 0.6,
       accentColor: "#ff4fd8",
     };
   }
@@ -560,20 +566,23 @@
         timeEl.textContent = `${state.elapsedTime.toFixed(1)}s`;
       }
       if (state.levelConfig.blockersEnabled) {
-        const cycleDuration = 3.2; // 1.4s open gap, 0.7s telegraph, 1.1s sweep
+        const cycleDuration = state.levelConfig.blockerCycleDuration || 3.2;
+        const openEnd = state.levelConfig.blockerOpenWindow || 1.6;
+        const telegraphEnd = openEnd + (state.levelConfig.blockerTelegraphWindow || 0.6);
+        const sweepDuration = Math.max(0.4, cycleDuration - telegraphEnd);
         state.blockerPhase = (state.blockerPhase + dt) % cycleDuration;
         const t = state.blockerPhase;
-        if (t < 1.4) {
+        if (t < openEnd) {
           state.level2Constraint.blockerState = "open";
           state.level2Constraint.blockerProgress = 0;
           state.level2Constraint.blockerDangerZone = false;
-        } else if (t < 2.1) {
+        } else if (t < telegraphEnd) {
           state.level2Constraint.blockerState = "telegraph";
           state.level2Constraint.blockerProgress = 0;
           state.level2Constraint.blockerDangerZone = false;
         } else {
           state.level2Constraint.blockerState = "sweep";
-          const sweepNorm = (t - 2.1) / 1.1;
+          const sweepNorm = (t - telegraphEnd) / sweepDuration;
           state.level2Constraint.blockerProgress = Math.sin(sweepNorm * Math.PI);
           state.level2Constraint.blockerDangerZone = true;
         }
@@ -1013,20 +1022,23 @@
         timeEl.textContent = `${state.elapsedTime.toFixed(1)}s`;
       }
       if (state.levelConfig.blockersEnabled) {
-        const cycleDuration = 3.2; // 1.4s open gap, 0.7s telegraph, 1.1s sweep
+        const cycleDuration = state.levelConfig.blockerCycleDuration || 3.2;
+        const openEnd = state.levelConfig.blockerOpenWindow || 1.6;
+        const telegraphEnd = openEnd + (state.levelConfig.blockerTelegraphWindow || 0.6);
+        const sweepDuration = Math.max(0.4, cycleDuration - telegraphEnd);
         state.blockerPhase = (state.blockerPhase + dt) % cycleDuration;
         const t = state.blockerPhase;
-        if (t < 1.4) {
+        if (t < openEnd) {
           state.level2Constraint.blockerState = "open";
           state.level2Constraint.blockerProgress = 0;
           state.level2Constraint.blockerDangerZone = false;
-        } else if (t < 2.1) {
+        } else if (t < telegraphEnd) {
           state.level2Constraint.blockerState = "telegraph";
           state.level2Constraint.blockerProgress = 0;
           state.level2Constraint.blockerDangerZone = false;
         } else {
           state.level2Constraint.blockerState = "sweep";
-          const sweepNorm = (t - 2.1) / 1.1;
+          const sweepNorm = (t - telegraphEnd) / sweepDuration;
           state.level2Constraint.blockerProgress = Math.sin(sweepNorm * Math.PI);
           state.level2Constraint.blockerDangerZone = true;
         }
